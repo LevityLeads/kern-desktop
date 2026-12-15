@@ -87,16 +87,20 @@ function normaliseKernUrl(input) {
 let kernUrl = null;
 
 // ------------------------------------------------------------------
-// External links open in Google Chrome, not the OS default browser.
-// Falls back to the OS default (shell.openExternal) if Chrome isn't
-// found or fails to launch. Browser discovery lives in browsers.js.
+// External links open in Kern Chrome (the profile Kern also drives), then
+// plain Google Chrome, then the OS default (shell.openExternal), each step
+// taken only when the one before is missing or fails to launch. Browser
+// discovery lives in browsers.js.
 // ------------------------------------------------------------------
 function openExternalUrl(url) {
   const fallback = () => shell.openExternal(url);
   // Outlook web links open in Edge as an app window (see browsers.js for why
-  // the Outlook app itself cannot take them). Anything else prefers Chrome.
+  // the Outlook app itself cannot take them).
   if (isOutlookWebUrl(url) && launchBrowser('edge', url, fallback, { appWindow: true })) return;
-  if (!launchBrowser('chrome', url, fallback)) fallback();
+  const chrome = () => {
+    if (!launchBrowser('chrome', url, fallback)) fallback();
+  };
+  if (!launchBrowser('kern', url, chrome)) chrome();
 }
 
 // ------------------------------------------------------------------

@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { parseOpenRequest, isTrustedOrigin, findBrowser, availableBrowsers, launchBrowser, isOutlookWebUrl } = require('../browsers');
+const { parseOpenRequest, isTrustedOrigin, findBrowser, availableBrowsers, launchBrowser, isOutlookWebUrl, kernChromeArgs, KERN_CHROME_FLAGS } = require('../browsers');
 
 test('parseOpenRequest accepts http(s) with chrome or edge', () => {
   assert.deepEqual(parseOpenRequest('https://example.com/a?b=1', 'chrome'), { browser: 'chrome', href: 'https://example.com/a?b=1' });
@@ -125,4 +125,26 @@ test('linux: appWindow passes --app=<url> as one argv element', { skip: process.
     process.env.PATH = oldPath;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('parseOpenRequest accepts kern (Kern Chrome)', () => {
+  assert.deepEqual(parseOpenRequest('https://example.com/', 'kern'), { browser: 'kern', href: 'https://example.com/' });
+  assert.equal(parseOpenRequest('https://example.com/', 'Kern'), null);
+  assert.equal(parseOpenRequest('file:///C:/x', 'kern'), null);
+});
+
+test('kernChromeArgs keeps the setup script flags and puts the URL last as one element', () => {
+  const url = 'https://example.com/?a=1&b=$(x) --remote-debugging-port=1';
+  const args = kernChromeArgs('C:\\Users\\r\\AppData\\Local\\KernChrome', url);
+  assert.equal(args[0], '--user-data-dir=C:\\Users\\r\\AppData\\Local\\KernChrome');
+  assert.deepEqual(args.slice(1, -1), KERN_CHROME_FLAGS);
+  assert.equal(args[args.length - 1], url);
+  // The control port Kern reaches through the PC gateway (kern-chrome-setup.ps1).
+  assert.ok(KERN_CHROME_FLAGS.includes('--remote-debugging-port=9222'));
+});
+
+test('non-Windows: Kern Chrome is never offered', { skip: process.platform === 'win32' }, () => {
+  assert.equal(findBrowser('kern'), null);
+  assert.equal(availableBrowsers().includes('kern'), false);
+  assert.equal(launchBrowser('kern', 'https://example.com'), false);
 });

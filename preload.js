@@ -8,6 +8,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Open an http(s) URL in a specific browser. Resolves true if launched.
   openUrl: (url, browser) => ipcRenderer.invoke('kern:open-url', url, browser),
 
-  // Which of "chrome" / "edge" are installed on this machine.
+  // Which of "kern" (Kern Chrome) / "chrome" / "edge" are installed on this machine.
   availableBrowsers: () => ipcRenderer.invoke('kern:available-browsers'),
 });

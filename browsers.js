@@ -12,7 +12,43 @@ const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
-const BROWSER_NAMES = ['chrome', 'edge'];
+const BROWSER_NAMES = ['kern', 'chrome', 'edge'];
+
+// ------------------------------------------------------------------
+// Kern Chrome: the separate Chrome profile Kern drives over CDP
+// (kern-os browser/pc/kern-chrome-setup.ps1 creates it and a logon task).
+// Launching chrome.exe with the same --user-data-dir hands the URL to the
+// running instance as a new tab and brings its window forward. If Kern
+// Chrome is not running, this starts it, so the flags must match the
+// setup script's exactly or Kern loses its control port until the next
+// logon.
+// ------------------------------------------------------------------
+const KERN_CHROME_PROFILE = 'KernChrome';
+
+const KERN_CHROME_FLAGS = [
+  '--remote-debugging-port=9222',
+  '--remote-allow-origins=*',
+  '--no-first-run',
+  '--no-default-browser-check',
+  '--disable-background-timer-throttling',
+  '--disable-backgrounding-occluded-windows',
+  '--disable-renderer-backgrounding',
+  '--hide-crash-restore-bubble',
+];
+
+/** Argv for opening `url` in Kern Chrome. The URL is always the last, single element. */
+function kernChromeArgs(profileDir, url) {
+  return [`--user-data-dir=${profileDir}`, ...KERN_CHROME_FLAGS, url];
+}
+
+/** The Kern Chrome profile directory, or null when this machine has none (or is not Windows). */
+function kernChromeProfileDir() {
+  if (process.platform !== 'win32') return null;
+  const base = process.env.LOCALAPPDATA;
+  if (!base) return null;
+  const dir = path.join(base, KERN_CHROME_PROFILE);
+  return isDir(dir) ? dir : null;
+}
 
 const BROWSERS = {
   chrome: {
@@ -67,6 +103,16 @@ function findOnPath(command) {
  */
 function findBrowser(name) {
   if (!BROWSER_NAMES.includes(name)) return null;
+
+  // Kern Chrome is Chrome itself on its own profile, so it exists only
+  // where both are present. It never opens as an app window.
+  if (name === 'kern') {
+    const profileDir = kernChromeProfileDir();
+    const chrome = profileDir && findBrowser('chrome');
+    if (!chrome) return null;
+    return { cmd: chrome.cmd, argsFor: (url) => kernChromeArgs(profileDir, url) };
+  }
+
   const def = BROWSERS[name];
 
   if (process.platform === 'win32') {
@@ -134,10 +180,10 @@ function launchBrowser(name, url, onError, options = {}) {
 /**
  * Validate an untrusted (name, url) pair. Returns `{ browser, href }`
  * with a normalised href, or null for anything that is not exactly
- * "chrome" / "edge" plus an http(s) URL.
+ * "kern" / "chrome" / "edge" plus an http(s) URL.
  */
 function parseOpenRequest(url, browser) {
-  if (browser !== 'chrome' && browser !== 'edge') return null;
+  if (typeof browser !== 'string' || !BROWSER_NAMES.includes(browser)) return null;
   if (typeof url !== 'string' || !url) return null;
 
   let parsed;
@@ -191,6 +237,8 @@ function isTrustedOrigin(frameUrl, expectedOrigin) {
 
 module.exports = {
   BROWSER_NAMES,
+  KERN_CHROME_FLAGS,
+  kernChromeArgs,
   findBrowser,
   availableBrowsers,
   launchBrowser,
